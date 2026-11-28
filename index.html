@@ -407,7 +407,8 @@ body::before{background:radial-gradient(60% 50% at 95% 0%,rgba(242,196,107,.24),
 .mtxt p,.frtxt p{margin:0;font-size:13.5px;line-height:1.45;color:var(--muted)}
 .frtxt h3{margin:0 0 4px;font-family:var(--sans);font-size:15px;font-weight:700;line-height:1.25;color:var(--ink)}
 .frstrip{display:flex;gap:10px;min-height:0;min-width:0}
-.cthumb.ffph,.ffph{position:relative;display:block;width:auto;height:auto;aspect-ratio:auto;min-width:0;min-height:0;padding:0;border:0;border-radius:10px;overflow:hidden;background:#0b3b31;box-shadow:0 8px 18px -10px rgba(0,0,0,.6);cursor:zoom-in}
+/* Family & Friends photos: framed like the reference — thick warm-cream border, soft paper shadow */
+.cthumb.ffph,.ffph{position:relative;display:block;width:auto;height:auto;aspect-ratio:auto;min-width:0;min-height:0;padding:0;border:10px solid #FBF4E3;border-radius:3px;overflow:hidden;background:#FBF4E3;box-shadow:0 2px 3px rgba(60,45,20,.18),0 14px 28px -12px rgba(60,45,20,.35);cursor:zoom-in}
 .mcard .ffph{height:100%}
 .frstrip .ffph{flex:1 1 0;max-width:230px;height:100%}
 .ffph img{display:block;width:100%;height:100%;object-fit:cover;object-position:var(--pos,center 35%);background:#0b3b31;transition:transform .35s}
@@ -442,7 +443,7 @@ body::before{background:radial-gradient(60% 50% at 95% 0%,rgba(242,196,107,.24),
 .mtxt,.frtxt{transition:opacity .5s ease .5s,transform .5s ease .5s}
 .ff.gather .mcard,.ff.gather .frrow{background-color:transparent;border-color:transparent}
 .ff.gather .mtxt,.ff.gather .frtxt{opacity:0;transform:translateY(12px);transition:none}
-.ffph.piled{box-shadow:0 0 0 5px #fff,0 16px 30px -8px rgba(0,0,0,.65)}
+.ffph.piled{box-shadow:0 2px 3px rgba(60,45,20,.18),0 16px 30px -8px rgba(0,0,0,.65)}
 /* Personal Information: grouped details */
 #v-personal .page{max-width:min(1500px,96vw)}
 .pcol{display:flex;flex-direction:column;gap:14px;min-width:0}
@@ -476,7 +477,7 @@ body::before{background:radial-gradient(60% 50% at 95% 0%,rgba(242,196,107,.24),
 .ff{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:auto minmax(0,1fr);column-gap:22px;row-gap:0}
 .ff .fh-fam{grid-column:1/4}
 .ff .fh-fri{grid-column:4}
-.vcard{display:grid;grid-template-rows:minmax(0,1fr) clamp(135px,22vh,172px);gap:12px;min-height:0;padding:10px;background:color-mix(in srgb,var(--card) 70%,transparent);border:1px solid var(--line);border-radius:18px;transition:background-color .6s ease,border-color .6s ease}
+.vcard{display:grid;grid-template-rows:minmax(0,1fr) clamp(135px,22vh,172px);gap:12px;min-height:0;padding:12px;background:transparent;border:0;border-radius:0;transition:background-color .6s ease,border-color .6s ease}
 .vcard .ffph{flex:1 1 0;width:auto;height:auto;min-height:0}
 .vtxt{flex:none;padding:0 4px 4px;transition:opacity .5s ease .5s,transform .5s ease .5s}
 .vtxt strong{display:block;font-family:var(--sans);font-size:18px;line-height:1.2}
@@ -488,7 +489,7 @@ body::before{background:radial-gradient(60% 50% at 95% 0%,rgba(242,196,107,.24),
 .ff.ff-prep{opacity:0!important}
 .ff.ff-prep *{transition:none!important}
 .ff.gather .vtxt{opacity:0;transform:translateY(12px);transition:none}
-.ffph.wide::before{content:"";position:absolute;inset:-24px;background:var(--bg) center/cover no-repeat;filter:blur(16px) brightness(.75);z-index:0}
+.ffph.wide::before{content:"";position:absolute;inset:0;background:var(--bg) center/cover no-repeat;filter:blur(16px) brightness(.75);z-index:0}
 .ffph.wide img{position:relative;z-index:1;object-fit:contain;background:transparent}
 @media(max-width:900px){
   .ff{display:block;height:auto}
@@ -744,35 +745,15 @@ function endFX(){
   document.querySelectorAll('.view.lifting').forEach(function(v){v.getAnimations().forEach(function(a){a.cancel()});v.classList.remove('lifting');});
 }
 function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
-/* 1) personal: dark-to-light diagonal wipe, top-left -> bottom-right, revealing the page */
+/* 1) home -> personal: the screen fills with a dark-to-light green fade */
 function tGreen(to){
   var tk=++token; fxEl.className='fx on'; fxEl.innerHTML='';
-  /* Show the new page FIRST, underneath the wipe, so the wipe reveals it */
-  document.body.classList.add('fxing'); show(to);
   var g=document.createElement('div'); g.className='fx-green'; fxEl.appendChild(g);
-  /* Dark at top-left, light at bottom-right: the dark end lifts first, the light end last */
-  g.style.background='linear-gradient(135deg,#02120e 0%,#0a3d31 30%,#2f8a68 55%,#bfe9cf 78%,#f4fbf1 100%)';
-  g.style.opacity='1';
-  /* Diagonal reveal: the cut line x + y = s sweeps from the TL corner (s=0) to the BR corner (s=200).
-     Remaining overlay = the part of the square with x + y >= s. Piecewise polygon so it stays exact. */
-  function clipFor(s){
-    if(s<=100){
-      return 'polygon('+s.toFixed(2)+'% 0%,100% 0%,100% 100%,0% 100%,0% '+s.toFixed(2)+'%)';
-    }
-    return 'polygon(100% '+(s-100).toFixed(2)+'%,100% 100%,'+(s-100).toFixed(2)+'% 100%)';
-  }
-  g.style.clipPath=clipFor(0);
-  var dur=950,startT=null;
-  function frame(now){
-    if(tk!==token) return;
-    if(startT===null) startT=now;
-    var p=Math.min(1,(now-startT)/dur);
-    var e=p<.5 ? 2*p*p : 1-Math.pow(-2*p+2,2)/2; /* ease-in-out */
-    g.style.clipPath=clipFor(e*200);
-    if(p<1){ requestAnimationFrame(frame); }
-    else { document.body.classList.remove('fxing'); if(tk===token) endFX(); }
-  }
-  requestAnimationFrame(frame);
+  g.animate([{opacity:0,backgroundPosition:'0% 0%'},{opacity:1,backgroundPosition:'100% 100%'}],{duration:850,easing:'ease-in',fill:'forwards'}).finished
+  .then(function(){ if(tk!==token)return; document.body.classList.add('fxing'); show(to); return wait(120); })
+  .then(function(){ if(tk!==token)return; document.body.classList.remove('fxing');
+    return g.animate([{opacity:1},{opacity:0}],{duration:800,easing:'ease-out',fill:'forwards'}).finished; })
+  .then(function(){ if(tk===token)endFX(); });
 }
 /* 2) personal -> achievements: brush strokes paint over the whole page, then sweep away */
 function tBrush(to){
