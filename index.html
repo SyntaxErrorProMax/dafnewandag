@@ -485,6 +485,8 @@ body::before{background:radial-gradient(60% 50% at 95% 0%,rgba(242,196,107,.24),
 .vtxt p{margin:0;font-size:14px;line-height:1.5;color:var(--muted)}
 .vcap p{font-size:15.5px;font-style:italic;color:var(--ink);line-height:1.6}
 .ff.gather .vcard{background-color:transparent;border-color:transparent}
+.ff.ff-prep{opacity:0!important}
+.ff.ff-prep *{transition:none!important}
 .ff.gather .vtxt{opacity:0;transform:translateY(12px);transition:none}
 .ffph.wide::before{content:"";position:absolute;inset:-24px;background:var(--bg) center/cover no-repeat;filter:blur(16px) brightness(.75);z-index:0}
 .ffph.wide img{position:relative;z-index:1;object-fit:contain;background:transparent}
@@ -505,7 +507,7 @@ body::before{background:radial-gradient(60% 50% at 95% 0%,rgba(242,196,107,.24),
 /* ---------- page transitions ---------- */
 .fx{position:fixed;inset:0;z-index:200;pointer-events:none;display:none}
 .fx.on{display:block}
-.fx-green{position:absolute;inset:0;opacity:0;background:linear-gradient(135deg,#031d17 0%,#0b4a3b 28%,#2f9a72 60%,#a6f0c9 100%);background-size:320% 320%}
+.fx-green{position:absolute;inset:0;opacity:0;background:linear-gradient(135deg,#02120e 0%,#0a3d31 30%,#2f8a68 55%,#bfe9cf 78%,#f4fbf1 100%);background-size:280% 280%;background-position:0% 0%}
 .fx svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 body.fxing .view,body.fxing .view *{animation-play-state:paused!important}
 .view.lifting{display:block!important;position:fixed;top:68px;left:0;right:0;height:calc(100vh - 68px);overflow:hidden;z-index:4;pointer-events:none;
@@ -697,9 +699,12 @@ function startFF(){
   ffT.forEach(clearTimeout); ffT=[];
   var ff=document.querySelector('.ff'); if(!ff)return;
   var ph=[].slice.call(ff.querySelectorAll('.ffph'));
+  /* Hide the grid while we measure/position, so the spread-out layout never flashes */
+  ff.classList.add('ff-prep');
   ph.forEach(function(e){e.style.transition='none';e.style.transform='';e.style.zIndex='';e.classList.remove('piled');});
   ff.classList.remove('gather');
-  if(window.matchMedia('(prefers-reduced-motion:reduce)').matches||window.innerWidth<=900)return;
+  void ff.offsetWidth; /* let the hidden state paint before measuring */
+  if(window.matchMedia('(prefers-reduced-motion:reduce)').matches||window.innerWidth<=900){ff.classList.remove('ff-prep');return;}
   var c=ff.getBoundingClientRect();
   var rot=[-12,8,-5,14,-9,6,-14,10,-3,12],jx=[-14,10,-6,16,-12,8,-16,12,-4,14],jy=[8,-12,14,-6,10,-14,6,-10,12,-8];
   ph.forEach(function(e,i){
@@ -707,8 +712,10 @@ function startFF(){
     var dx=(c.left+c.width/2)-(r.left+r.width/2)+jx[i%10],dy=(c.top+c.height/2)-(r.top+r.height/2)+jy[i%10];
     var s=Math.max(1,Math.min(1.5,190/r.width));
     e.style.transform='translate('+dx.toFixed(1)+'px,'+dy.toFixed(1)+'px) rotate('+rot[i%10]+'deg) scale('+s.toFixed(3)+')';
-    e.style.zIndex=10+i; e.classList.add('piled');
+    /* First photo (with mother) stays on top of the pile */
+    e.style.zIndex=10+(ph.length-i); e.classList.add('piled');
   });
+  ff.classList.remove('ff-prep');
   ff.classList.add('gather'); void ff.offsetWidth;
   ffT.push(setTimeout(function(){
     ff.classList.remove('gather');
@@ -737,35 +744,55 @@ function endFX(){
   document.querySelectorAll('.view.lifting').forEach(function(v){v.getAnimations().forEach(function(a){a.cancel()});v.classList.remove('lifting');});
 }
 function wait(ms){return new Promise(function(r){setTimeout(r,ms)});}
-/* 1) home -> personal: the screen fills with a dark-to-light green fade */
+/* 1) personal: dark-to-light diagonal wipe, top-left -> bottom-right, revealing the page */
 function tGreen(to){
   var tk=++token; fxEl.className='fx on'; fxEl.innerHTML='';
+  /* Show the new page FIRST, underneath the wipe, so the wipe reveals it */
+  document.body.classList.add('fxing'); show(to);
   var g=document.createElement('div'); g.className='fx-green'; fxEl.appendChild(g);
-  g.animate([{opacity:0,backgroundPosition:'0% 0%'},{opacity:1,backgroundPosition:'100% 100%'}],{duration:850,easing:'ease-in',fill:'forwards'}).finished
-  .then(function(){ if(tk!==token)return; document.body.classList.add('fxing'); show(to); return wait(120); })
-  .then(function(){ if(tk!==token)return; document.body.classList.remove('fxing');
-    return g.animate([{opacity:1},{opacity:0}],{duration:800,easing:'ease-out',fill:'forwards'}).finished; })
-  .then(function(){ if(tk===token)endFX(); });
+  /* Dark at top-left, light at bottom-right: the dark end lifts first, the light end last */
+  g.style.background='linear-gradient(135deg,#02120e 0%,#0a3d31 30%,#2f8a68 55%,#bfe9cf 78%,#f4fbf1 100%)';
+  g.style.opacity='1';
+  /* Diagonal reveal: the cut line x + y = s sweeps from the TL corner (s=0) to the BR corner (s=200).
+     Remaining overlay = the part of the square with x + y >= s. Piecewise polygon so it stays exact. */
+  function clipFor(s){
+    if(s<=100){
+      return 'polygon('+s.toFixed(2)+'% 0%,100% 0%,100% 100%,0% 100%,0% '+s.toFixed(2)+'%)';
+    }
+    return 'polygon(100% '+(s-100).toFixed(2)+'%,100% 100%,'+(s-100).toFixed(2)+'% 100%)';
+  }
+  g.style.clipPath=clipFor(0);
+  var dur=950,startT=null;
+  function frame(now){
+    if(tk!==token) return;
+    if(startT===null) startT=now;
+    var p=Math.min(1,(now-startT)/dur);
+    var e=p<.5 ? 2*p*p : 1-Math.pow(-2*p+2,2)/2; /* ease-in-out */
+    g.style.clipPath=clipFor(e*200);
+    if(p<1){ requestAnimationFrame(frame); }
+    else { document.body.classList.remove('fxing'); if(tk===token) endFX(); }
+  }
+  requestAnimationFrame(frame);
 }
 /* 2) personal -> achievements: brush strokes paint over the whole page, then sweep away */
 function tBrush(to){
-  var tk=++token,W=innerWidth,H=innerHeight,N=7,sw=Math.ceil(H/N*1.9);
+  var tk=++token,W=innerWidth,H=innerHeight,N=5,sw=Math.ceil(H/N*1.15);
   var svg=document.createElementNS(NS,'svg'); svg.setAttribute('viewBox','0 0 '+W+' '+H);
-  svg.innerHTML='<defs><filter id="rough" x="-5%" y="-25%" width="110%" height="150%"><feTurbulence type="fractalNoise" baseFrequency="0.004 0.15" numOctaves="3" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="36" xChannelSelector="R" yChannelSelector="G"/></filter></defs><g filter="url(#rough)"></g>';
+  svg.innerHTML='<defs><filter id="rough" x="-2%" y="-8%" width="104%" height="116%"><feTurbulence type="fractalNoise" baseFrequency="0.002 0.06" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="12" xChannelSelector="R" yChannelSelector="G"/></filter></defs><g filter="url(#rough)" opacity="0.96"></g>';
   fxEl.className='fx on'; fxEl.innerHTML=''; fxEl.appendChild(svg);
-  var g=svg.querySelector('g'),cols=['#0d5a46','#136B55','#1b7a5f','#2A8F68','#37a073','#52b887','#7dd3a5'],ps=[];
+  var g=svg.querySelector('g'),cols=['#0b3d30','#104e3e','#155f4a','#1c6b52','#24755a'],ps=[];
   for(var i=0;i<N;i++){
-    var y=(i+.5)*H/N,r=function(){return (Math.random()-.5)*H/N*.45},x0=-140,x1=W+140;
+    var y=(i+.5)*H/N,r=function(){return (Math.random()-.5)*H/N*.18},x0=-140,x1=W+140;
     if(i%2){var t=x0;x0=x1;x1=t;}
     var d='M'+x0+' '+(y+r())+' C '+(x0+(x1-x0)*.3)+' '+(y+r())+','+(x0+(x1-x0)*.65)+' '+(y+r())+','+x1+' '+(y+r());
     var p=document.createElementNS(NS,'path'); p.setAttribute('d',d); p.setAttribute('fill','none'); p.setAttribute('stroke',cols[(i*3)%N]);
     p.setAttribute('stroke-width',sw); p.setAttribute('stroke-linecap','round'); g.appendChild(p);
     var L=p.getTotalLength(); p.style.strokeDasharray=L; p.style.strokeDashoffset=L; ps.push([p,L]);
   }
-  Promise.all(ps.map(function(q,i){return q[0].animate([{strokeDashoffset:q[1]},{strokeDashoffset:0}],{duration:540,delay:i*75,easing:'cubic-bezier(.55,0,.3,1)',fill:'forwards'}).finished;}))
+  Promise.all(ps.map(function(q,i){return q[0].animate([{strokeDashoffset:q[1]},{strokeDashoffset:0}],{duration:380,delay:i*45,easing:'cubic-bezier(.45,0,.25,1)',fill:'forwards'}).finished;}))
   .then(function(){ if(tk!==token)return; document.body.classList.add('fxing'); show(to); return wait(120); })
   .then(function(){ if(tk!==token)return; document.body.classList.remove('fxing');
-    return Promise.all(ps.map(function(q,i){return q[0].animate([{strokeDashoffset:0},{strokeDashoffset:-q[1]}],{duration:540,delay:i*75,easing:'cubic-bezier(.55,0,.3,1)',fill:'forwards'}).finished;})); })
+    return Promise.all(ps.map(function(q,i){return q[0].animate([{strokeDashoffset:0},{strokeDashoffset:-q[1]}],{duration:380,delay:i*45,easing:'cubic-bezier(.45,0,.25,1)',fill:'forwards'}).finished;})); })
   .then(function(){ if(tk===token)endFX(); });
 }
 /* 3) achievements -> family & friends: the page lifts upwards, revealing the next one */
@@ -775,14 +802,30 @@ function tLift(from,to){
   out.animate([{transform:'translateY(0)'},{transform:'translateY(-104%)'}],{duration:1050,easing:'cubic-bezier(.65,0,.25,1)',fill:'forwards'}).finished
   .then(function(){ if(tk===token)endFX(); });
 }
-var TR={'home>personal':function(f,t){tGreen(t)},'personal>achievements':function(f,t){tBrush(t)},'achievements>parents':tLift};
+/* Every target page gets its own transition, no matter where you came from */
 function route(){
   var h=wanted(),busy=fxEl.classList.contains('on')||document.querySelector('.view.lifting');
   if(busy){endFX(); show(h); cur=h; return;}
-  var calm=window.matchMedia('(prefers-reduced-motion:reduce)').matches,fn=cur&&!calm&&TR[cur+'>'+h];
-  if(fn){var from=cur; cur=h; fn(from,h); return;}
+  var calm=window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+  if(!calm&&h!==cur){
+    if(h==='personal'){cur=h; tGreen(h); return;}
+    if(h==='achievements'){cur=h; tBrush(h); return;}
+    if(h==='parents'&&cur){var from=cur; cur=h; tLift(from,h); return;}
+  }
   show(h); cur=h;
 }
+/* Re-clicking the nav item for the page you're already on replays its transition */
+document.querySelectorAll('[data-nav]').forEach(function(a){
+  a.addEventListener('click',function(){
+    var h=a.dataset.nav;
+    if(h!==cur) return; /* normal hash navigation handles a real page change */
+    if(window.matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+    if(fxEl.classList.contains('on')||document.querySelector('.view.lifting')) return;
+    if(h==='personal') tGreen(h);
+    else if(h==='achievements') tBrush(h);
+    else if(h==='parents') startFF();
+  });
+});
 addEventListener('hashchange',route); route();
 </script>
 </body>
